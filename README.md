@@ -26,25 +26,23 @@ OpenViking 官方为 Claude Code / Codex / Cursor 等提供了记忆插件，但
 
 在目标电脑上：
 
-### 方式一：通过 AI Agent（Devin）安装（推荐）
+### 方式一：通过 AI Agent 安装（推荐）
 
-先把本仓库克隆到 Devin 的全局 skills 目录（这一步让 Devin 获得本 Skill）：
+把下面这段提示词完整复制，发送给你的 AI 助手（Devin、Claude Code、Codex、Cursor、Trae 等），它会自动完成本机的安装和配置：
 
-```powershell
-git clone https://github.com/ZhaoYangGG/openviking-devin-setup.git "$env:APPDATA\devin\skills\openviking-devin-setup"
+```text
+请帮我从 GitHub 仓库安装 OpenViking Devin 集成：
+https://github.com/ZhaoYangGG/openviking-devin-setup
+
+操作步骤：
+1. 把这个仓库克隆到 Devin 的全局 skills 目录：%APPDATA%\devin\skills\openviking-devin-setup
+2. 如果是 Windows，运行安装器：node "%APPDATA%\devin\skills\openviking-devin-setup\install.mjs"
+3. 检查并引导我填写 ~/.openviking/ovcli.conf 中的 API Key（不要让我把 Key 粘贴到聊天里）
+4. 完成后验证 OpenViking MCP、Hook 和自动捕获是否工作正常
+5. 如果有报错，对照仓库 README 的故障排查表处理
 ```
 
-然后**完全重启 Devin/Windsurf**（新 Skill 需要重启后才会被发现），新建会话，直接对 Devin 说：
-
-> 帮我安装 OpenViking 集成
-
-或显式调用：
-
-```
-/openviking-devin-setup
-```
-
-Devin 会匹配到本 Skill，按 SKILL.md 中的步骤运行安装器、完成验证，并引导你填写 API Key。安装过程中的报错也可以直接交给 Devin 按 Skill 内的故障排查表处理。
+点击仓库页面的「复制提示词」按钮（或在 README 里复制上面文本），粘贴到你的 Agent 对话框即可。Agent 会自动调用仓库里的 `install.mjs` 完成部署。
 
 ### 方式二：手动终端安装
 
