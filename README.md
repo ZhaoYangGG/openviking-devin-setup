@@ -26,6 +26,30 @@ OpenViking 官方为 Claude Code / Codex / Cursor 等提供了记忆插件，但
 
 在目标电脑上：
 
+### 方式一：通过 AI Agent（Devin）安装（推荐）
+
+先把本仓库克隆到 Devin 的全局 skills 目录（这一步让 Devin 获得本 Skill）：
+
+```powershell
+git clone https://github.com/ZhaoYangGG/openviking-devin-setup.git "$env:APPDATA\devin\skills\openviking-devin-setup"
+```
+
+然后**完全重启 Devin/Windsurf**（新 Skill 需要重启后才会被发现），新建会话，直接对 Devin 说：
+
+> 帮我安装 OpenViking 集成
+
+或显式调用：
+
+```
+/openviking-devin-setup
+```
+
+Devin 会匹配到本 Skill，按 SKILL.md 中的步骤运行安装器、完成验证，并引导你填写 API Key。安装过程中的报错也可以直接交给 Devin 按 Skill 内的故障排查表处理。
+
+### 方式二：手动终端安装
+
+不依赖 Agent，在 PowerShell 中执行：
+
 ```powershell
 # 1. 克隆到 Devin 全局 skills 目录
 git clone https://github.com/ZhaoYangGG/openviking-devin-setup.git "$env:APPDATA\devin\skills\openviking-devin-setup"
@@ -34,7 +58,11 @@ git clone https://github.com/ZhaoYangGG/openviking-devin-setup.git "$env:APPDATA
 node "$env:APPDATA\devin\skills\openviking-devin-setup\install.mjs"
 ```
 
-安装器会自动完成：
+随后按终端输出的 Next steps 手动完成：填写 API Key → 重启 Devin → 验证。
+
+### 安装器做了什么
+
+两种方式底层都是同一个 `install.mjs`，它会自动完成：
 
 1. 克隆/更新 OpenViking 官方仓库到 `%LOCALAPPDATA%\openviking-integration-source`
 2. 把官方 Session 前缀 `cc-` 补丁为 `devin-`（Session 命名为 `devin-<会话名>`）
