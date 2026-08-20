@@ -13,9 +13,11 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const eventName = process.argv[2] || "stop";
-const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+const isMacos = process.platform === "darwin";
 const pluginRoot = process.env.OPENVIKING_DEVIN_PLUGIN_ROOT
-  || join(localAppData, "openviking-integration-source", "examples", "claude-code-memory-plugin");
+  || (isMacos
+    ? join(homedir(), ".local", "share", "openviking-integration-source", "examples", "claude-code-memory-plugin")
+    : join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "openviking-integration-source", "examples", "claude-code-memory-plugin"));
 
 function output(value = { decision: "approve" }) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -65,8 +67,9 @@ if (!sessionId) {
   process.exit(0);
 }
 
-const appData = process.env.APPDATA || join(homedir(), "AppData", "Roaming");
-const databasePath = join(appData, "devin", "cli", "sessions.db");
+const databasePath = isMacos
+  ? join(homedir(), ".local", "share", "devin", "cli", "sessions.db")
+  : join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "devin", "cli", "sessions.db");
 if (!existsSync(databasePath)) {
   output();
   process.exit(0);

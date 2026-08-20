@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// OpenViking -> Devin integration installer (Windows).
+// OpenViking -> Devin integration installer (Windows + macOS).
 // Idempotent: safe to re-run for upgrades. Never prints or stores API keys.
 //
 // Usage: node install.mjs [--repo-ref <git-ref>] [--skip-clone]
@@ -22,11 +22,17 @@ const getArg = (name) => {
 const repoRef = getArg("--repo-ref") || "main";
 const skipClone = argv.includes("--skip-clone");
 
-const appData = process.env.APPDATA || join(homedir(), "AppData", "Roaming");
-const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
-const devinDir = join(appData, "devin");
+// Platform-aware paths.
+// Windows: config and data both under %APPDATA%\devin; runtime under %LOCALAPPDATA%.
+// macOS:   config under ~/.config/devin; runtime under ~/.local/share (XDG-style).
+const isMacos = process.platform === "darwin";
+const devinDir = isMacos
+  ? join(homedir(), ".config", "devin")
+  : join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "devin");
 const ovHome = join(homedir(), ".openviking");
-const repoDir = join(localAppData, "openviking-integration-source");
+const repoDir = isMacos
+  ? join(homedir(), ".local", "share", "openviking-integration-source")
+  : join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "openviking-integration-source");
 const pluginRoot = join(repoDir, "examples", "claude-code-memory-plugin");
 const adapterDir = join(devinDir, "openviking");
 

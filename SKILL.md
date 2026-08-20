@@ -1,11 +1,11 @@
 ---
 name: openviking-devin-setup
-description: Install or upgrade the OpenViking long-term-memory integration for Devin on a Windows machine — hooks (auto profile injection, per-prompt recall, viking:// URI guard, auto conversation capture), MCP server, global rule, and memory skill. Use when the user asks to set up, reinstall, upgrade, or troubleshoot OpenViking integration for Devin/Windsurf.
+description: Install or upgrade the OpenViking long-term-memory integration for Devin on Windows or macOS — hooks (auto profile injection, per-prompt recall, viking:// URI guard, auto conversation capture), MCP server, global rule, and memory skill. Use when the user asks to set up, reinstall, upgrade, or troubleshoot OpenViking integration for Devin/Windsurf.
 ---
 
 # OpenViking → Devin Setup
 
-Reusable installer for the OpenViking memory integration on Devin (Windows).
+Reusable installer for the OpenViking memory integration on Devin (Windows + macOS).
 Everything needed ships inside this skill directory:
 
 ```
@@ -21,25 +21,27 @@ openviking-devin-setup/
 
 ## What gets installed
 
-| Layer | Location | Purpose |
-|---|---|---|
-| Runtime | `%LOCALAPPDATA%\openviking-integration-source` | Official OpenViking repo (claude-code-memory-plugin scripts + mcp-proxy), session prefix patched `cc-` → `devin-` |
-| Hooks | `%APPDATA%\devin\config.json` | SessionStart profile injection, UserPromptSubmit auto-recall, PreToolUse viking:// guard, Stop/SessionEnd auto capture + commit |
-| Adapters | `%APPDATA%\devin\openviking\` | `uri-guard.mjs`, `devin-capture.mjs` (reads Devin's `sessions.db`, exports incremental transcript; first run starts at the latest user turn — no history backfill) |
-| MCP | `%APPDATA%\devin\mcp_config.json` | `openviking` stdio server via official `mcp-proxy.mjs`; credentials come from `~/.openviking/ovcli.conf`, never from MCP config |
-| Rule | `%APPDATA%\devin\AGENTS.md` | How to treat injected `<openviking-context>` blocks |
-| Skill | `%APPDATA%\devin\skills\openviking-memory\` | Explicit find/read/remember operations |
-| Credentials | `~/.openviking/ovcli.conf` | Template only if absent; existing files are never touched |
+| Layer | Windows location | macOS location | Purpose |
+|---|---|---|---|
+| Runtime | `%LOCALAPPDATA%\openviking-integration-source` | `~/.local/share/openviking-integration-source` | Official OpenViking repo (claude-code-memory-plugin scripts + mcp-proxy), session prefix patched `cc-` → `devin-` |
+| Hooks | `%APPDATA%\devin\config.json` | `~/.config/devin/config.json` | SessionStart profile injection, UserPromptSubmit auto-recall, PreToolUse viking:// guard, Stop/SessionEnd auto capture + commit |
+| Adapters | `%APPDATA%\devin\openviking\` | `~/.config/devin/openviking/` | `uri-guard.mjs`, `devin-capture.mjs` (reads Devin's `sessions.db`, exports incremental transcript; first run starts at the latest user turn — no history backfill) |
+| MCP | `%APPDATA%\devin\mcp_config.json` | `~/.config/devin/mcp_config.json` | `openviking` stdio server via official `mcp-proxy.mjs`; credentials come from `~/.openviking/ovcli.conf`, never from MCP config |
+| Rule | `%APPDATA%\devin\AGENTS.md` | `~/.config/devin/AGENTS.md` | How to treat injected `<openviking-context>` blocks |
+| Skill | `%APPDATA%\devin\skills\openviking-memory\` | `~/.config/devin/skills/openviking-memory/` | Explicit find/read/remember operations |
+| Credentials | `~/.openviking/ovcli.conf` | `~/.openviking/ovcli.conf` | Template only if absent; existing files are never touched |
 
 ## Install / upgrade
 
-Prerequisites: Windows, Node.js >= 22 (for `node:sqlite`), git, network access to github.com.
+Prerequisites: Windows or macOS, Node.js >= 22 (for `node:sqlite`), git, network access to github.com.
 
 Run the installer from this skill's directory:
 
-```powershell
-node "<this-skill-dir>\install.mjs"
+```bash
+node "<this-skill-dir>/install.mjs"
 ```
+
+The installer auto-detects the platform and uses the correct paths.
 
 Options: `--repo-ref <git-ref>` pins a specific upstream ref; `--skip-clone` reuses an existing runtime checkout.
 
@@ -61,13 +63,13 @@ The installer is idempotent — re-run it any time to upgrade. It merges configs
 |---|---|
 | Cloud health 401 | `api_key` empty/wrong in `ovcli.conf`; auth works when `ov health` or MCP `health` succeeds |
 | MCP 404 | URL in `ovcli.conf` must not end with `/mcp` |
-| Nothing captured | Check `~/.openviking/logs/cc-hooks.log` (set `OPENVIKING_DEBUG=1`); confirm `%APPDATA%\devin\cli\sessions.db` exists |
+| Nothing captured | Check `~/.openviking/logs/cc-hooks.log` (set `OPENVIKING_DEBUG=1`); confirm `sessions.db` exists (Windows: `%APPDATA%\devin\cli\sessions.db`; macOS: `~/.local/share/devin/cli/sessions.db`) |
 | `commit` says "Session not found" once | Race on first commit; the adapter waits 1.5s before SessionEnd commit — a later commit will succeed |
 | Hooks not firing | Restart Devin completely; hooks only load into new sessions |
 
 ## Design notes (for maintenance)
 
-- Devin's Stop hook does NOT provide `transcript_path`; `devin-capture.mjs` reconstructs it from `%APPDATA%\devin\cli\sessions.db` (`sessions.main_chain_id` → recursive walk up `message_nodes.parent_node_id`), keeping only non-empty user/assistant text and deduping by `message_id`.
+- Devin's Stop hook does NOT provide `transcript_path`; `devin-capture.mjs` reconstructs it from Devin's `sessions.db` (Windows: `%APPDATA%\devin\cli\sessions.db`; macOS: `~/.local/share/devin/cli/sessions.db`) via `sessions.main_chain_id` → recursive walk up `message_nodes.parent_node_id`, keeping only non-empty user/assistant text and deduping by `message_id`.
 - Per-session baseline state lives in `~/.openviking/devin-capture/<session>.json`; delete it to re-baseline.
 - Session IDs are `devin-<devin-session-name>`; subagents would be `devin-<id>__subagent-<sub>`.
 - Raw conversation goes to `viking://user/<user>/sessions/...`; long-term memories are extracted separately into `viking://user/<user>/memories/...` after commit. Not every message becomes a memory.
