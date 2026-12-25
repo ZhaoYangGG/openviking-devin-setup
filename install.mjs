@@ -176,8 +176,9 @@ writeJson(mcpPath, mcp);
 log(`MCP server merged into ${mcpPath}`);
 
 // 8. Global rule and skills -----------------------------------------------------------------
-const rule = readFileSync(join(assets, "agents-rule.md"), "utf8").trim();
-const agents = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8").trim() : "";
+const readText = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n").trim();
+const rule = readText(join(assets, "agents-rule.md"));
+const agents = existsSync(agentsPath) ? readText(agentsPath) : "";
 // The section runs to the next top-level heading.
 const section = /^# OpenViking Memory\n[\s\S]*?(?=\n# |(?![\s\S]))/m;
 writeFileSync(agentsPath, `${section.test(agents) ? agents.replace(section, () => rule) : [agents, rule].filter(Boolean).join("\n\n")}\n`, "utf8");
