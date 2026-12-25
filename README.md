@@ -6,19 +6,20 @@ OpenViking 官方为 Claude Code / Codex / Cursor 等提供了记忆插件，但
 
 | 能力 | 说明 |
 |---|---|
-| 会话启动注入 | SessionStart Hook 自动注入用户画像与记忆索引 |
-| 逐条自动召回 | UserPromptSubmit Hook 按当前问题检索记忆并注入 `<openviking-context>` |
-| URI 防护 | PreToolUse Hook 阻止把 `viking://` 虚拟路径当本地文件读取 |
-| 自动对话捕获 | Stop/SessionEnd Hook 从 Devin 本地会话库增量导出对话，写入 OpenViking Session 并 commit 触发长期记忆抽取 |
-| MCP 工具 | `find / search / read / remember / add_resource ...` 约 10 个工具，凭据从 `~/.openviking/ovcli.conf` 读取 |
+| 会话启动注入 | SessionStart 注入用户画像、记忆索引与 skill 目录；上下文压缩后自动补回画像 |
+| 逐条自动召回 | UserPromptSubmit 按当前问题检索记忆并注入 `<openviking-context>` |
+| URI 防护 | PreToolUse 阻止把 `viking://` 虚拟路径当本地文件读写，`ov` 命令正常放行 |
+| 自动对话捕获 | Stop 增量写入，PreCompact / SessionEnd 写入并 commit，触发长期记忆抽取 |
+| 离线重试 | 服务端不可用时写入本地队列，恢复后补发 |
+| MCP 工具 | 服务端提供的全部工具，凭据从 `~/.openviking/ovcli.conf` 读取 |
 | Rule + Skill | 指导 Agent 正确使用注入记忆与显式记忆操作 |
 
-> 关键差异：Devin 的 Stop Hook 不提供 `transcript_path`，本仓库的 `devin-capture.mjs` 适配器通过读取 Devin 本地 `sessions.db` 重建增量 transcript，再交给 OpenViking 官方捕获脚本。首次运行只从当前轮开始，不回灌历史。
+> 运行时是 OpenViking 官方插件 1.0.10（release v0.6.0），不做修改；本仓库只新增 Devin 宿主模块。Devin 的 Hook 不提供对话内容，所以模块只读 Devin 本地的 `sessions.db`，用消息 ID 去重：压缩上下文不会漏记，也不会重复写入。只捕获用户输入和助手文本，不捕获工具调用。
 
 ## 环境要求
 
 - **Windows** 或 **macOS**
-- Node.js **≥ 22**（捕获适配器依赖内置 `node:sqlite`）
+- Node.js **≥ 22.13**（读取 `sessions.db` 依赖内置 `node:sqlite`）
 - git（用于拉取 OpenViking 官方运行时）
 - 一个可用的 OpenViking 服务（火山引擎云服务或自建）及 API Key
 
@@ -80,23 +81,26 @@ node ~/.config/devin/skills/openviking-devin-setup/install.mjs
 
 两种方式底层都是同一个 `install.mjs`，它会自动完成：
 
-1. 克隆/更新 OpenViking 官方仓库到运行时目录（Windows: `%LOCALAPPDATA%\openviking-integration-source`；macOS: `~/.local/share/openviking-integration-source`）
-2. 把官方 Session 前缀 `cc-` 补丁为 `devin-`（Session 命名为 `devin-<会话名>`）
-3. 安装适配器到 Devin 配置目录下的 `openviking\`（Windows: `%APPDATA%\devin\openviking\`；macOS: `~/.config/devin/openviking/`）
-4. 合并 5 个 Hook 到 Devin 配置目录的 `config.json`（保留你已有的其他 Hook）
-5. 合并 `openviking` MCP server 到 Devin 配置目录的 `mcp_config.json`（保留其他 server）
-6. 写入全局 Rule（`AGENTS.md`）和 `openviking-memory` Skill
-7. 若 `~/.openviking/ovcli.conf` 不存在则创建模板（**绝不覆盖已有凭据**）
-8. 全部脚本语法检查 + URI 防护冒烟测试
+1. 拉取固定版本的 OpenViking 官方插件，加入 Devin 模块，先在临时目录检查，通过后才改动本机
+2. 把 Devin 现有配置备份到 `~/.openviking/backups/devin-<时间>/`
+3. 安装运行时到 `~/.openviking/agent-integrations/devin/`
+4. 合并 6 个 Hook 到 `config.json`、`openviking` MCP server 到 `mcp_config.json`（保留你已有的其他配置，替换本仓库旧版条目）
+5. 写入全局 Rule（`AGENTS.md`）和 OpenViking 官方 Skill
+6. 若 `~/.openviking/ovcli.conf` 不存在则创建模板（**绝不覆盖已有凭据**）
 
-> **平台路径对照：** Devin 在 Windows 上配置和数据都在 `%APPDATA%\devin`；macOS 上配置在 `~/.config/devin`，数据在 `~/.local/share/devin`。安装器自动选择正确路径。
+> Devin 配置目录：Windows 为 `%APPDATA%\devin`；macOS 为 `~/.config/devin`。
 
 可选参数：
 
 ```bash
-node install.mjs --repo-ref <git-ref>   # 固定上游版本
-node install.mjs --skip-clone            # 复用已有运行时 checkout
+node install.mjs --repo-ref <git-ref>       # 换用其他上游版本（默认是测试过的版本）
+node install.mjs --source <OpenViking 目录>  # 使用本地 checkout
+node install.mjs --rollback <备份目录>       # 恢复安装前的 Devin 配置
 ```
+
+### 从旧版（0.4.4）升级
+
+重新运行 `install.mjs` 即可。已有会话从旧版停下的位置继续，不会重发历史。旧目录（macOS：`~/.local/share/openviking-integration-source`、`~/.config/devin/openviking`；Windows：`%LOCALAPPDATA%\openviking-integration-source`、`%APPDATA%\devin\openviking`）会保留，供仍在运行的旧会话和回滚使用；确认新版正常后可自行删除。
 
 ## 安装后配置
 
@@ -115,10 +119,10 @@ node install.mjs --skip-clone            # 复用已有运行时 checkout
 
 ## 验证
 
-- 在 Devin 中运行 `/hooks`，应看到 5 个 OpenViking Hook
-- 让 Devin 列出 MCP server `openviking` 的工具，应有约 10 个
+- 在 Devin 中运行 `/hooks`，应看到 6 个 OpenViking Hook
+- 让 Devin 列出 MCP server `openviking` 的工具
 - 新会话开头出现 `<openviking-context>` 注入块
-- 一轮对话结束后，`~/.openviking/logs/cc-hooks.log` 出现 `push_turns ok>0`；会话结束出现 `commit ok:true`
+- 一轮对话结束后，`~/.openviking/logs/devin-hooks.log` 出现 `capture` 且 `sent` 大于 0；会话结束出现 `commit` 且 `ok:true`
 - 服务端 `viking://user/<user>/sessions/devin-<会话名>/` 下可以看到 messages.jsonl 与归档
 
 跨会话记忆测试：新会话说一个偏好（如“记住我的测试标记是 XXX”），等回复完成后另开会话询问。
@@ -129,40 +133,30 @@ node install.mjs --skip-clone            # 复用已有运行时 checkout
 |---|---|
 | 云服务返回 401 | `ovcli.conf` 的 `api_key` 为空或错误 |
 | MCP 连接 404 | `url` 末尾多写了 `/mcp`，去掉 |
-| 没有捕获记录 | 设 `OPENVIKING_DEBUG=1` 查看 `~/.openviking/logs/cc-hooks.log`；确认 `sessions.db` 存在（Windows: `%APPDATA%\devin\cli\sessions.db`；macOS: `~/.local/share/devin/cli/sessions.db`） |
-| 首次 commit 报 Session not found | 已知竞态，适配器已内置 1.5s 延迟重试，后续 commit 会成功 |
+| 没有捕获记录 | 查看 `~/.openviking/logs/devin-hooks.log` 是否有 `store_unreadable`：Node 版本过低，或 `sessions.db` 不在默认位置（可用 `OPENVIKING_DEVIN_SESSIONS_DB` 指定） |
 | Hook 没触发 | 完全退出并重启 Devin，Hook 只在新会话加载 |
-| 想重新设定捕获起点 | 删除 `~/.openviking/devin-capture/<会话名>.json` |
 
 ## 仓库结构
 
 ```
 openviking-devin-setup/
 ├── SKILL.md                # Devin Skill 定义（安装/升级/排查指引）
-├── install.mjs             # 幂等安装器
+├── install.mjs             # 幂等安装器，带备份与回滚
 ├── README.md
-└── assets/
-    ├── uri-guard.mjs       # viking:// URI 防护 Hook
-    ├── devin-capture.mjs   # Devin sessions.db → OpenViking 捕获适配器
-    ├── agents-rule.md      # 全局 Rule 模板
-    └── memory-skill.md     # openviking-memory Skill 模板
+├── assets/
+│   ├── devin/              # Devin 宿主模块（host / decode / store）
+│   └── agents-rule.md      # 全局 Rule 模板
+└── tests/devin.test.mjs    # 隔离环境端到端测试
 ```
 
 ## 卸载
 
-**Windows:**
+`<devin>` 在 Windows 上是 `%APPDATA%\devin`，macOS 上是 `~/.config/devin`。
 
-1. 从 `%APPDATA%\devin\config.json` 的 `hooks` 中删除含 `openviking` 的条目
-2. 从 `%APPDATA%\devin\mcp_config.json` 删除 `mcpServers.openviking`
-3. 删除目录：`%APPDATA%\devin\openviking\`、`%APPDATA%\devin\skills\openviking-memory\`、`%APPDATA%\devin\skills\openviking-devin-setup\`、`%LOCALAPPDATA%\openviking-integration-source\`
-4. 按需删除 `%APPDATA%\devin\AGENTS.md` 中的 OpenViking 段落；`~/.openviking/` 下的凭据与日志自行决定是否保留
-
-**macOS:**
-
-1. 从 `~/.config/devin/config.json` 的 `hooks` 中删除含 `openviking` 的条目
-2. 从 `~/.config/devin/mcp_config.json` 删除 `mcpServers.openviking`
-3. 删除目录：`~/.config/devin/openviking/`、`~/.config/devin/skills/openviking-memory/`、`~/.config/devin/skills/openviking-devin-setup/`、`~/.local/share/openviking-integration-source/`
-4. 按需删除 `~/.config/devin/AGENTS.md` 中的 OpenViking 段落；`~/.openviking/` 下的凭据与日志自行决定是否保留
+1. 从 `<devin>/config.json` 的 `hooks` 中删除含 `agent-integrations/devin` 的条目
+2. 从 `<devin>/mcp_config.json` 删除 `mcpServers.openviking`
+3. 删除 `~/.openviking/agent-integrations/devin/` 与 `<devin>/skills/` 下的 `openviking-*`
+4. 按需删除 `<devin>/AGENTS.md` 中的 OpenViking 段落；`~/.openviking/` 下的凭据与日志自行决定是否保留
 
 ## 安全说明
 
